@@ -1,0 +1,88 @@
+<!doctype html>
+const contentInput = byId('content');
+
+
+let editingId = null;
+
+
+newPostBtn.addEventListener('click', ()=> openEditor());
+cancelEdit.addEventListener('click', ()=> closeEditor());
+
+
+function openEditor(prefill){
+editor.style.display='flex';
+singlePost.classList.add('hidden');
+if(prefill){ titleInput.value = prefill.title || ''; tagsInput.value = (prefill.tags||[]).join(', '); dateInput.value = prefill.date || today(); contentInput.value = prefill.content || ''; editingId = prefill.id || null; }
+else { titleInput.value=''; tagsInput.value=''; dateInput.value = today(); contentInput.value=''; editingId = null }
+window.scrollTo({top:0,behavior:'smooth'});
+}
+function closeEditor(){ editor.style.display='none'; editingId = null }
+
+
+savePostBtn.addEventListener('click', ()=>{
+const title = titleInput.value.trim();
+if(!title){ alert('Please give your post a title.'); return }
+let id = editingId || uid();
+const obj = { id, title, date: dateInput.value || today(), tags: tagsInput.value.split(',').map(t=>t.trim()).filter(Boolean), content: contentInput.value };
+const idx = posts.findIndex(p=>p.id===id);
+if(idx>=0) posts[idx] = obj; else posts.unshift(obj);
+savePosts(posts);
+renderList(byId('search').value);
+closeEditor();
+});
+
+
+function editPost(id){
+const p = posts.find(x=>x.id===id); if(!p) return; openEditor(p);
+}
+
+
+function deletePost(id){ if(!confirm('Delete this post?')) return; posts = posts.filter(p=>p.id!==id); savePosts(posts); renderList(byId('search').value); }
+
+
+// Search
+byId('search').addEventListener('input', e=> renderList(e.target.value));
+
+
+// Tags
+function renderTags(){
+const tagSet = new Map();
+for(const p of posts){ (p.tags||[]).forEach(t=> tagSet.set(t, (tagSet.get(t)||0)+1)); }
+const tagList = byId('tagList'); tagList.innerHTML='';
+for(const [t,c] of tagSet){ const el = document.createElement('button'); el.className='tag'; el.textContent = `${t} (${c})`; el.style.border='none'; el.style.cursor='pointer'; el.addEventListener('click', ()=>{ byId('search').value = t; renderList(t); }); tagList.appendChild(el); }
+}
+
+
+// Export / Import
+byId('exportJson').addEventListener('click', ()=>{
+const data = JSON.stringify(posts, null, 2);
+const blob = new Blob([data],{type:'application/json'});
+const url = URL.createObjectURL(blob);
+const a = document.createElement('a'); a.href = url; a.download = 'posts.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+});
+byId('importJsonBtn').addEventListener('click', ()=> byId('importFile').click());
+byId('importFile').addEventListener('change', e=>{
+const f = e.target.files[0]; if(!f) return; const reader = new FileReader(); reader.onload = ()=>{
+try{ const imported = JSON.parse(reader.result); if(!Array.isArray(imported)) throw new Error('Invalid format'); posts = imported.concat(posts); savePosts(posts); renderList(''); renderTags(); alert('Imported '+imported.length+' posts.'); }catch(err){ alert('Import failed: '+err.message) }
+}; reader.readAsText(f);
+});
+
+
+// Helpers
+function today(){ const d=new Date(); const mm = String(d.getMonth()+1).padStart(2,'0'); const dd = String(d.getDate()).padStart(2,'0'); return `${d.getFullYear()}-${mm}-${dd}` }
+function truncate(s,n){ if(s.length<=n) return s; return s.slice(0,n).trim() + '…' }
+function stripHtml(html){ const tmp = document.createElement('div'); tmp.innerHTML = html; return tmp.textContent || tmp.innerText || '' }
+function escapeHtml(s){ return (s||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }
+
+
+// Init
+renderList(''); renderTags();
+
+
+// small UX: keyboard shortcut 'n' for new post
+window.addEventListener('keydown', e=>{ if(e.key.toLowerCase()==='n' && (document.activeElement.tagName!=='INPUT' && document.activeElement.tagName!=='TEXTAREA')){ e.preventDefault(); openEditor(); } });
+
+
+</script>
+</body>
+</html>
